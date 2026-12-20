@@ -1,6 +1,8 @@
 [gd_scene format=3 uid="uid://do1488h54fo8r"]
 
 [ext_resource type="Script" uid="uid://wg87ldl2wfso" path="res://scenes/player/ui/page.gd" id="1_lxlqj"]
+[ext_resource type="Script" uid="uid://h8qenqpli6wa" path="res://scenes/player/ui/page_settings/settings_catagory_button.gd" id="2_2snam"]
+[ext_resource type="PackedScene" uid="uid://bon5ok67aoapc" path="res://scenes/player/ui/page_settings/setting_ui.tscn" id="3_d0nm6"]
 
 [node name="SettingsPage" type="VBoxContainer" unique_id=606468144]
 anchors_preset = 15
@@ -13,6 +15,66 @@ size_flags_vertical = 3
 script = ExtResource("1_lxlqj")
 page_name = "Settings"
 
-[node name="Label" type="Label" parent="." unique_id=601736820]
+[node name="HBoxContainer" type="HBoxContainer" parent="." unique_id=544790331]
 layout_mode = 2
-text = "coming soon: settings"
+size_flags_vertical = 3
+
+[node name="ScrollContainer2" type="ScrollContainer" parent="HBoxContainer" unique_id=336446078]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.5
+horizontal_scroll_mode = 0
+
+[node name="VBoxContainer" type="VBoxContainer" parent="HBoxContainer/ScrollContainer2" unique_id=1076404978]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Button" type="Button" parent="HBoxContainer/ScrollContainer2/VBoxContainer" unique_id=697223439 node_paths=PackedStringArray("target", "description_display")]
+layout_mode = 2
+theme_override_font_sizes/font_size = 48
+text = "General"
+script = ExtResource("2_2snam")
+target = NodePath("../../../TabContainer")
+description_display = NodePath("../../../ScrollContainer")
+
+[node name="Button2" type="Button" parent="HBoxContainer/ScrollContainer2/VBoxContainer" unique_id=708737408 node_paths=PackedStringArray("target", "description_display")]
+layout_mode = 2
+theme_override_font_sizes/font_size = 48
+text = "Graphics"
+script = ExtResource("2_2snam")
+target = NodePath("../../../TabContainer")
+description_display = NodePath("../../../ScrollContainer")
+catagory = 1
+
+[node name="TabContainer" type="TabContainer" parent="HBoxContainer" unique_id=831765089]
+layout_mode = 2
+size_flags_horizontal = 3
+current_tab = 0
+tabs_visible = false
+
+[node name="General" type="ScrollContainer" parent="HBoxContainer/TabContainer" unique_id=531692669]
+layout_mode = 2
+horizontal_scroll_mode = 0
+metadata/_tab_index = 0
+
+[node name="VBoxContainer" type="VBoxContainer" parent="HBoxContainer/TabContainer/General" unique_id=39812118]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SettingUI" parent="HBoxContainer/TabContainer/General/VBoxContainer" unique_id=1315352782 instance=ExtResource("3_d0nm6")]
+layout_mode = 2
+
+[node name="Graphics" type="ScrollContainer" parent="HBoxContainer/TabContainer" unique_id=1982539472]
+visible = false
+layout_mode = 2
+horizontal_scroll_mode = 0
+metadata/_tab_index = 1
+
+[node name="VBoxContainer" type="VBoxContainer" parent="HBoxContainer/TabContainer/Graphics" unique_id=1139276125]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ScrollContainer" type="ScrollContainer" parent="HBoxContainer" unique_id=578119010]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 0.66
