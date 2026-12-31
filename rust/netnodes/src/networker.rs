@@ -891,14 +891,8 @@ impl ConnectionHandler {
     }
 
     fn packet_to_bits(buf: &Bytes) -> Result<NetNodesBitVec, NetNodesError> {
-        const CHUNK_REQUIRED_ALIGNMENT: usize = 8;
-
-        if !buf.len().is_multiple_of(CHUNK_REQUIRED_ALIGNMENT) {
-            return Err(NetNodesError::InvalidDatagram);
-        }
-
         let (buf, []) = buf.as_chunks::<8>() else {
-            unreachable!()
+            return Err(NetNodesError::InvalidDatagram);
         };
 
         let buf: Vec<u64> = buf.iter().map(|x| u64::from_le_bytes(*x)).collect();
