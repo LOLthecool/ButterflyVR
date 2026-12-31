@@ -320,7 +320,6 @@ impl NetNodeClient {
 
         let mut capacity_reached: bool = false;
 
-        // channel 3 (messages)
         while let Some((message, stream)) = self.message_buffer.pop_front() {
             if remaining_bandwidth.checked_sub(message.len()).is_none() {
                 self.message_buffer.push_front((message, stream));
@@ -337,7 +336,6 @@ impl NetNodeClient {
             }
         }
 
-        // channel 1 (syncing)
         while remaining_bandwidth > PACKET_MAX_SIZE_THRESHOLD {
             let mut packet: BitVec<u64> = BitVec::with_capacity(max_dgram_size);
 
