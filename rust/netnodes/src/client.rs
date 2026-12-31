@@ -16,6 +16,10 @@ use std::collections::{BTreeMap, VecDeque};
 use std::net::SocketAddr;
 use std::time::Duration;
 
+const INITIAL_BANDWIDTH_BUDGET_KB: usize = 512;
+const INITIAL_BANDWIDTH_BUDGET_BYTES_PER_TICK: usize = (INITIAL_BANDWIDTH_BUDGET_KB * 1024) / 60;
+const INITIAL_BANDWIDTH_BUDGET_PER_TICK: usize = INITIAL_BANDWIDTH_BUDGET_BYTES_PER_TICK * 8;
+
 #[derive(Debug)]
 pub struct NetNodeClient {
     connected: ConnectionStatus,
@@ -102,7 +106,7 @@ impl NetNodeClient {
             networker: ConnectionHandler::new_client(server_addr),
             networked_nodes: Vec::new(),
             owned_nodes: Vec::new(),
-            bandwidth_budget_per_tick: 0,
+            bandwidth_budget_per_tick: INITIAL_BANDWIDTH_BUDGET_PER_TICK,
             unapplied_packets: BTreeMap::new(),
             incomplete_messages: HashMap::new(),
             waiting_messages: Vec::new(),
@@ -293,7 +297,7 @@ impl NetNodeClient {
     }
     fn send_packets(&mut self) -> Result<(), NetNodesError> {
         const PACKET_MAX_SIZE_THRESHOLD: usize = 80;
-        const MINIMUM_CONNECTION_BANDWIDTH: usize = 512;
+        const MINIMUM_CONNECTION_BANDWIDTH: usize = 4096;
 
         self.current_tick = self.current_tick.wrapping_add(1);
 
