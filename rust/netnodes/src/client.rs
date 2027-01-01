@@ -1,6 +1,7 @@
 use crate::common::{self, MESSAGE_HEADER_SIZE, decode_internal_message};
 use crate::common::{
-    DGRAM_HEADER_SIZE, InternalMessage, NetNodesBitVec, OBJECT_HEADER_SIZE,
+    NetNodesBitVec,
+    CUSTOM_DGRAM_HEADER_SIZE, InternalMessage, NETNODE_DGRAM_HEADER_SIZE, OBJECT_HEADER_SIZE,
     generate_internal_message,
 };
 use crate::messages::MessageHandler;
@@ -31,11 +32,13 @@ pub struct NetNodeClient {
     // this is done for consistency with the server's BTreeMap
     owned_nodes: Vec<(Gd<NetworkedNode>, i64)>,
     bandwidth_budget_per_tick: usize,
-    // the array here is to make each key unique
+    // todo: redo this as BTreeMap<i8, Vec<NetNodesBitVec>>
     unapplied_packets: BTreeMap<(i8, [u8; 16]), NetNodesBitVec>,
+    custom_packets: [Vec<NetNodesBitVec>; 256],
     incomplete_messages: HashMap<u64, (Option<usize>, NetNodesBitVec)>,
     waiting_messages: Vec<(NetNodesBitVec, u16, u64)>,
     waiting_internal_messages: Vec<(NetNodesBitVec, u64)>,
+    outgoing_custom_packets: Vec<(u8, NetNodesBitVec)>,
     message_buffer: VecDeque<(NetNodesBitVec, u64)>,
     message_handlers: HashMap<u16, Gd<MessageHandler>>,
     server_tick_number: i8,
@@ -89,6 +92,36 @@ impl NetNodeClient {
         self.message_buffer.push_back((message, stream));
     }
 
+    pub fn send_custom_packet(&mut self, id: u8, mut data: Vec<u8>) -> Result<(), NetNodesError> {
+        data.extend(std::iter::repeat_n(
+            0,
+            data.len().next_multiple_of(8) - data.len(),
+        ));
+        let (buf, []) = data.as_chunks::<8>() else {
+            unreachable!()
+        };
+        self.outgoing_custom_packets.push((
+            id,
+            BitVec::from_iter(buf.into_iter().map(|x| u64::from_le_bytes(*x))),
+        ));
+        Ok(())
+    }
+
+    pub fn get_next_custom_packet(&mut self, id: u8) -> Result<Option<Vec<u8>>, NetNodesError> {
+        if let Some(packet) = self.custom_packets[id as usize].pop() {
+            Ok(Some(
+                packet[CUSTOM_DGRAM_HEADER_SIZE..]
+                    .to_bitvec()
+                    .into_vec()
+                    .into_iter()
+                    .flat_map(|x| x.to_le_bytes())
+                    .collect::<Vec<u8>>(),
+            ))
+        } else {
+            Ok(None)
+        }
+    }
+
     pub fn get_connection_rtt(&self) -> Option<Duration> {
         let client = self.networker.get_peers(true).pop().unwrap();
         self.networker.get_connection_rtt(&client)
@@ -108,9 +141,11 @@ impl NetNodeClient {
             owned_nodes: Vec::new(),
             bandwidth_budget_per_tick: INITIAL_BANDWIDTH_BUDGET_PER_TICK,
             unapplied_packets: BTreeMap::new(),
+            custom_packets: std::array::from_fn(|_| Vec::new()),
             incomplete_messages: HashMap::new(),
             waiting_messages: Vec::new(),
             waiting_internal_messages: Vec::new(),
+            outgoing_custom_packets: Vec::new(),
             message_buffer: VecDeque::new(),
             message_handlers: HashMap::new(),
             server_tick_number: 0,
@@ -254,15 +289,17 @@ impl NetNodeClient {
             server,
             &mut self.server_tick_number,
             &mut self.unapplied_packets,
+            &mut self.custom_packets,
             &mut self.networker,
             &mut random,
         );
 
         Ok(())
     }
+
     fn update_network_nodes(&mut self) {
         while let Some((_, packet)) = self.unapplied_packets.pop_first() {
-            let mut pointer: usize = DGRAM_HEADER_SIZE;
+            let mut pointer: usize = NETNODE_DGRAM_HEADER_SIZE;
             while pointer + OBJECT_HEADER_SIZE <= packet.len() {
                 let next_obj: u16 = packet[pointer..pointer + OBJECT_HEADER_SIZE].load_le();
                 pointer += OBJECT_HEADER_SIZE;
@@ -336,11 +373,33 @@ impl NetNodeClient {
             }
         }
 
+        while let Some((packet_type, packet_data)) = self.outgoing_custom_packets.pop()
+            && remaining_bandwidth > PACKET_MAX_SIZE_THRESHOLD
+        {
+            if packet_data.len() + CUSTOM_DGRAM_HEADER_SIZE > remaining_bandwidth {
+                self.outgoing_custom_packets
+                    .push((packet_type, packet_data));
+                break;
+            }
+            let mut packet: BitVec<u64> = BitVec::with_capacity(max_dgram_size);
+            packet.push(true);
+            packet.extend_from_bitslice(packet_type.view_bits::<Lsb0>());
+
+            debug_assert_eq!(CUSTOM_DGRAM_HEADER_SIZE, packet.len());
+
+            packet.extend_from_bitslice(&packet_data);
+
+            remaining_bandwidth -= packet.len();
+            self.networker.send_datagram(server, packet)?;
+            continue;
+        }
+
         while remaining_bandwidth > PACKET_MAX_SIZE_THRESHOLD {
             let mut packet: BitVec<u64> = BitVec::with_capacity(max_dgram_size);
 
+            packet.push(false);
             packet.extend_from_bitslice((self.current_tick.cast_unsigned()).view_bits::<Lsb0>());
-            debug_assert_eq!(DGRAM_HEADER_SIZE, packet.len());
+            debug_assert_eq!(NETNODE_DGRAM_HEADER_SIZE, packet.len());
 
             // iterate in reverse because the Vec is sorted ascendingly
             // this is done for consistency with the server's BTreeMap
@@ -365,7 +424,7 @@ impl NetNodeClient {
                 }
             }
 
-            if packet.len() > DGRAM_HEADER_SIZE {
+            if packet.len() > NETNODE_DGRAM_HEADER_SIZE {
                 remaining_bandwidth -= packet.len();
                 self.networker.send_datagram(server, packet)?;
                 continue;

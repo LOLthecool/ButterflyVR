@@ -187,6 +187,85 @@ impl NetNodeManager {
         }
     }
 
+    #[func]
+    fn get_server_clients(&self) -> Array<PackedArray<u8>> {
+        if let Inner::Server(ref server) = self.inner {
+            server
+                .get_client_ids()
+                .into_iter()
+                .map(|id| id.into())
+                .collect()
+        } else {
+            godot_error!("called get_server_clients but we are not a server");
+            Array::new()
+        }
+    }
+    #[func]
+    fn send_custom_packet(&mut self, id: i64, data: PackedByteArray, client: PackedArray<u8>) {
+        let Ok(id) = id.try_into() else {
+            godot_error!("invalid custom packet id (0-255): {}", id);
+            return;
+        };
+
+        let Ok(client) = client.to_vec().try_into() else {
+            godot_error!("invalid client array: {}", client);
+            return;
+        };
+
+        match self.inner {
+            Inner::Client(ref mut client) => {
+                if client.send_custom_packet(id, data.to_vec()).is_err() {
+                    godot_error!("failed to send custom packet: {}", id);
+                }
+            }
+            Inner::Server(ref mut server) => {
+                if server
+                    .send_custom_packet(id, data.to_vec(), client)
+                    .is_err()
+                {
+                    godot_error!("failed to send custom packet: {}", id);
+                }
+            }
+            Inner::None => {
+                godot_error!("called send_custom_packet but no client or server is running");
+            }
+        }
+    }
+
+    #[func]
+    fn get_next_custom_packet(&mut self, id: i64, client: PackedArray<u8>) -> PackedArray<u8> {
+        let Ok(id) = id.try_into() else {
+            godot_error!("invalid custom packet id (0-255): {}", id);
+            return PackedArray::default();
+        };
+
+        let Ok(client) = client.to_vec().try_into() else {
+            godot_error!("invalid client array: {}", client);
+            return PackedArray::default();
+        };
+
+        match self.inner {
+            Inner::Client(ref mut client) => client
+                .get_next_custom_packet(id)
+                .inspect_err(|_| godot_error!("failed to get custom packet"))
+                .unwrap_or_default()
+                .unwrap_or_default()
+                .to_godot()
+                .to_packed_array(),
+            Inner::Server(ref mut server) => server
+                .get_next_custom_packet(id, client)
+                .inspect_err(|_| godot_error!("failed to get custom packet"))
+                .unwrap_or_default()
+                .unwrap_or_default()
+                .to_godot()
+                .to_packed_array(),
+            Inner::None => {
+                godot_error!("called send_custom_packet but no client or server is running");
+                PackedArray::default()
+            }
+        }
+    }
+
     /// retrieves the list of registered NetworkedNodes.
     #[godot_func]
     fn get_networked_nodes(&self) -> Array<Gd<NetworkedNode>> {

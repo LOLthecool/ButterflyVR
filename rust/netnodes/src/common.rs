@@ -17,10 +17,11 @@ pub const BYTES4: usize = BYTE * 4;
 pub const BYTES8: usize = BYTE * 8;
 
 pub const MESSAGE_HEADER_SIZE: usize = BYTES2;
-pub const DGRAM_HEADER_SIZE: usize = BYTE;
+pub const NETNODE_DGRAM_HEADER_SIZE: usize = BYTE + 1;
+pub const CUSTOM_DGRAM_HEADER_SIZE: usize = BYTE + 1;
 pub const OBJECT_HEADER_SIZE: usize = BYTES2;
 
-pub type NetNodesBitVec = BitVec<u64, Lsb0>;
+pub type NetNodesBitVec = NetNodesBitVec;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct NetNodesConnectionId {
@@ -95,6 +96,7 @@ pub fn handle_datagrams(
     client_id: &NetNodesConnectionId,
     tick_number: &mut i8,
     unapplied_packets: &mut BTreeMap<(i8, [u8; 16]), NetNodesBitVec>,
+    custom_packets: &mut [Vec<NetNodesBitVec>],
     networker: &mut ConnectionHandler,
     random: &mut rand::rngs::SmallRng,
 ) {
@@ -106,12 +108,24 @@ pub fn handle_datagrams(
 
     while let Ok(packet) = networker.recv_datagram(client_id) {
         let packet: BitVec<u64> = packet;
-        if packet.len() < DGRAM_HEADER_SIZE {
+        if packet.len() < NETNODE_DGRAM_HEADER_SIZE {
             godot_warn!("got c1 packet with invalid size");
             continue;
         }
 
-        let packet_apply_tick: i8 = packet[0..BYTE].load_le();
+        let is_custom: bool = packet[0];
+        if is_custom {
+            debug_assert_eq!(custom_packets.len(), 256);
+            if packet.len() < CUSTOM_DGRAM_HEADER_SIZE {
+                godot_warn!("got c1 packet with invalid size");
+                continue;
+            }
+            let id: u8 = packet[1..BYTE + 1].load_le();
+            custom_packets[id as usize].push(packet);
+            continue;
+        }
+
+        let packet_apply_tick: i8 = packet[1..BYTE + 1].load_le();
 
         let relative_apply_tick = packet_apply_tick.wrapping_sub(*tick_number);
 
